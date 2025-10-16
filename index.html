@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Terminal da Montanha</title>
+  <style>
+    body {
+      margin: 0;
+      background-color: #020305;
+      color: #e6fbff;
+      font-family: 'Courier New', monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    h1 {
+      font-size: 22px;
+      letter-spacing: 1px;
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    p {
+      text-align: center;
+      font-size: 14px;
+      opacity: 0.8;
+      margin: 0 10px 20px;
+    }
+
+    /* ===== Terminal Responsivo ===== */
+    .terminal {
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 980px;
+      margin: 10px auto;
+      background: radial-gradient(ellipse at top left, #081018 0%, #030305 60%);
+      border-radius: 8px;
+      padding: 18px;
+      color: #cfeefc;
+      font-family: monospace;
+      box-shadow: 0 8px 40px rgba(0, 0, 0, 0.7);
+      min-height: 360px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .terminal-output {
+      flex: 1 1 auto;
+      overflow: auto;
+      padding: 10px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, rgba(0,0,0,0.12), rgba(0,0,0,0.06));
+      font-size: 14px;
+      line-height: 1.4;
+      -webkit-overflow-scrolling: touch;
+    }
+    .terminal-line {
+      white-space: pre-wrap;
+      margin: 6px 0;
+    }
+    .input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .terminal-input {
+      flex: 1 1 auto;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(200, 200, 200, 0.06);
+      background: rgba(0, 0, 0, 0.25);
+      color: #e6fbff;
+      font-family: inherit;
+      font-size: 15px;
+      outline: none;
+    }
+    .btn {
+      padding: 8px 12px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      color: #dff7ff;
+      border: 1px solid rgba(255, 255, 255, 0.03);
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .small {
+      font-size: 12px;
+      padding: 6px 8px;
+    }
+    .status {
+      font-size: 12px;
+      color: #9fd7e7;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 8px;
+    }
+    .glitch {
+      animation: glitch 0.45s linear infinite;
+    }
+    @keyframes glitch {
+      0% { transform: translateX(0) skewX(0); opacity: 1; }
+      33% { transform: translateX(-2px) skewX(-1deg); opacity: 0.9; }
+      66% { transform: translateX(2px) skewX(1deg); opacity: 0.85; }
+      100% { transform: translateX(0) skewX(0); opacity: 1; }
+    }
+    @media (max-width: 520px) {
+      .terminal { padding: 12px; min-height: 320px; }
+      .terminal-input { font-size: 16px; padding: 12px; }
+      .btn { padding: 8px 10px; }
+      .terminal-output { font-size: 15px; }
+    }
+    .corrupt {
+      background: repeating-linear-gradient(90deg, rgba(255,255,255,0.02) 0 1px, transparent 1px 3px);
+      color: #b6ffea;
+      filter: contrast(0.9) hue-rotate(10deg);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="terminal" id="terminal">
+    <div class="terminal-output" id="output" aria-live="polite"></div>
+  
+    <div class="input-row">
+      <input id="cmd" class="terminal-input" placeholder="Digite um comando ou pergunte algo..." autocomplete="off" />
+      <button id="send" class="btn">Enviar</button>
+      <button id="reset" class="btn small">Reiniciar</button>
+    </div>
+  
+    <div class="status" id="status-line">
+      <div id="mode">Canal Ativo: <strong id="modeName">AGENTE</strong></div>
+      <div id="errors">Erros: <strong id="errCount">0</strong>/3</div>
+    </div>
+  </div>
+  
+  <script>
+  (() => {
+    const output = document.getElementById('output');
+    const cmd = document.getElementById('cmd');
+    const send = document.getElementById('send');
+    const reset = document.getElementById('reset');
+    const modeName = document.getElementById('modeName');
+    const errCountEl = document.getElementById('errCount');
+    const terminal = document.getElementById('terminal');
+  
+    let errorCounter = 0;
+    let glitching = false;
+    let mode = 'AGENTE'; // alterna entre AGENTE e ENTIDADE
+  
+    // Palavras-chave que o terminal entende
+    const keys = {
+      portal: [
+        "O portal foi selado com sangue e luz. Três símbolos — lua, estrela e sol.",
+        "O diário menciona o círculo ritual: Lua à esquerda, Estrela ao centro, Sol observa do alto.",
+        "O portal se alimenta da palavra... LUX-LUNARIS."
+      ],
+      lua: [
+        "A lua não brilha sozinha... Ela reflete o sangue daqueles que abriram o selo.",
+        "‘Lua à esquerda’, dizia a inscrição. O frio não vem do vento — vem do outro lado.",
+        "A lua guarda o primeiro cristal. Não olhe para ela por muito tempo."
+      ],
+      selo: [
+        "O selo é feito de três fragmentos. Cada um marcado com um símbolo distinto.",
+        "O selo impede o retorno do estrangeiro. Ou o seu? Depende de quem o invoca."
+      ],
+      luz: [
+        "A luz guia... ou consome. Apenas a luz lunar revela o verdadeiro sigilo.",
+        "‘LUZ’ era a palavra escondida nas páginas do diário. Ela abre o primeiro acesso."
+      ],
+      sangue: [
+        "O sangue é o preço. Nenhum portal se abre sem oferenda.",
+        "Você já sangrou pelo conhecimento? O agente sim."
+      ],
+      cristal: [
+        "Cristais lunares canalizam energia. Três são necessários para romper o selo.",
+        "A radiação dos cristais de obsidiana distorce o espaço-tempo. Não toque sem proteção."
+      ],
+      estrela: [
+        "A estrela está no centro do ritual. Ela conecta o fluxo entre Lua e Sol.",
+        "Uma estrela caída marca o segundo ponto de ativação."
+      ],
+      corvo: [
+        "O corvo é o mensageiro da morte. Ele observa os tolos que tentam compreender.",
+        "Três símbolos — Lua. Estrela. Corvo. É assim que a base foi aberta."
+      ],
+      diario: [
+        "O diário de Ardan... está incompleto. As últimas páginas falam de vozes e luzes azuis.",
+        "Trecho lido: ‘Eles não deveriam existir. Não deveriam...’"
+      ],
+      lux: [
+        "Você pronunciou... a palavra proibida.",
+        "LUX-LUNARIS... O nome do portal. Fale mais uma vez e ele ouvirá."
+      ]
+    };
+  
+    const agentReplies = [
+      "Aqui é o Agente Ardan... se alguém ouvir isso... o protocolo 07 falhou.",
+      "Consegui registrar fragmentos antes de... antes de perder contato.",
+      "O diário... procure o diário. As respostas estão ali.",
+      "O selo... ele não deve ser quebrado. Não por completo."
+    ];
+  
+    const entityReplies = [
+      "Você quer entender o que não deve ser entendido.",
+      "As vozes na montanha... são ecos do seu próprio medo.",
+      "Não existe ‘fora’ daqui. Só o reflexo do que você é.",
+      "As chaves não abrem portas... elas abrem você.",
+      "A lua observa. Sempre observou.",
+      "LUX... LUNARIS..."
+    ];
+  
+    function appendLine(text, opts = {}) {
+      const div = document.createElement('div');
+      div.className = 'terminal-line';
+      if (opts.entity) {
+        div.style.fontFamily = 'SigilosDeConhecimento, monospace';
+        div.style.color = '#ffffff';
+        div.style.textShadow = '0 0 10px #00ffee, 0 0 40px #00ffee';
+        div.style.letterSpacing = '2px';
+        div.textContent = text;
+      } else {
+        div.textContent = text;
+      }
+      output.appendChild(div);
+      output.scrollTop = output.scrollHeight;
+    }
+  
+    function speakAgent() {
+      appendLine("[AGENTE] " + random(agentReplies));
+    }
+  
+    function speakEntity() {
+      appendLine(random(entityReplies), { entity: true });
+    }
+  
+    function random(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
+  
+    function handleCommand(raw) {
+      if (glitching) return;
+      const input = raw.trim();
+      if (!input) return;
+      appendLine("> " + input);
+  
+      const lower = input.toLowerCase();
+      let matched = false;
+  
+      // Busca por palavras-chave
+      for (const key in keys) {
+        if (lower.includes(key)) {
+          appendLine(random(keys[key]));
+          matched = true;
+          if (key === 'lux') {
+            setTimeout(() => appendLine("PALAVRA-CHAVE DETECTADA: LUX-LUNARIS", { entity: true }), 1000);
+          }
+          // chance de entidade responder junto
+          if (Math.random() < 0.4) setTimeout(speakEntity, 800);
+          break;
+        }
+      }
+  
+      if (!matched) {
+        errorCounter++;
+        errCountEl.textContent = errorCounter;
+        appendLine("[ERRO] Entrada não reconhecida.");
+        if (Math.random() < 0.5) speakEntity();
+        if (errorCounter >= 3) collapse();
+        return;
+      }
+  
+      // chance de o agente morto falar
+      if (Math.random() < 0.25) setTimeout(speakAgent, 1500);
+      resetErrors();
+    }
+  
+    function resetErrors() {
+      errorCounter = 0;
+      errCountEl.textContent = errorCounter;
+    }
+  
+    function collapse() {
+      glitching = true;
+      appendLine("⚠ CORRUPÇÃO DO SISTEMA DETECTADA ⚠");
+      speakEntity();
+      const seq = [
+        "memory leak @ /ritual/core",
+        "signal interference... EU VEJO VOCÊ",
+        "sistema... consumido",
+        "reconstruindo interface..."
+      ];
+      seq.forEach((t, i) => {
+        setTimeout(() => appendLine(t, { entity: true }), 400 * i);
+      });
+      setTimeout(() => {
+        appendLine("Terminal restaurado com erros.", { entity: true });
+        cmd.disabled = false;
+        send.disabled = false;
+        glitching = false;
+        resetErrors();
+      }, 3000);
+    }
+  
+    send.addEventListener('click', () => { handleCommand(cmd.value); cmd.value = ''; });
+    cmd.addEventListener('keydown', e => { if (e.key === 'Enter') { handleCommand(cmd.value); cmd.value = ''; }});
+    reset.addEventListener('click', () => { output.innerHTML = ''; appendLine("[REBOOT] Terminal reiniciado."); resetErrors(); });
+  
+    // Mensagem inicial
+    appendLine("[sistema] Recuperando registros da base...");
+    setTimeout(() => speakAgent(), 800);
+    setTimeout(() => speakEntity(), 2000);
+  })();
+  </script>
+  </body>
+  </html>
